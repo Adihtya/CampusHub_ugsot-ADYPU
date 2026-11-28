@@ -1161,6 +1161,49 @@ h3,
   min-height: 0;
 }
 
+.site-layout--landing {
+  display: block;
+  max-width: none;
+  min-height: 0;
+}
+
+.route-content--landing,
+.site-layout--landing .site-content {
+  width: 100%;
+  max-width: none;
+}
+
+.route-content--landing .route-transition,
+.route-content--landing {
+  animation: none;
+}
+
+/* Lenis smooth scrolling */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+html.lenis {
+  scroll-behavior: auto !important;
+}
+
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+
+.lenis [data-lenis-prevent],
+.lenis [data-lenis-prevent-wheel],
+.lenis [data-lenis-prevent-touch],
+.lenis [data-lenis-prevent-vertical],
+.lenis [data-lenis-prevent-horizontal] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
 .site-rail {
   position: sticky;
   top: 56px;

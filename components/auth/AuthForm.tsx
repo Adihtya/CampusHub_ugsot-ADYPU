@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
 import { isStringRecord, validateSignIn, validateSignUp, type AuthErrors } from '@/lib/validation';
 
 type Mode = 'sign-in' | 'register';
@@ -61,6 +61,16 @@ export default function AuthForm({ mode, initialError }: { mode: Mode; initialEr
   const [formError, setFormError] = useState(initialError || '');
   const [formMessage, setFormMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
 
   function update(field: keyof Fields, value: string) {
     setValues((current) => ({ ...current, [field]: value }));
@@ -92,6 +102,9 @@ export default function AuthForm({ mode, initialError }: { mode: Mode; initialEr
       });
       const payload: unknown = await response.json();
       if (!response.ok) {
+        if (response.status === 429) {
+          setResendCooldown(60);
+        }
         if (typeof payload === 'object' && payload !== null) {
           const result = payload as { errors?: unknown; form?: unknown };
           if (isStringRecord(result.errors)) setErrors(result.errors);
@@ -174,9 +187,11 @@ export default function AuthForm({ mode, initialError }: { mode: Mode; initialEr
             type="button"
             className="btn btn--outline"
             style={{ fontSize: 13, padding: '6px 12px', alignSelf: 'flex-start' }}
-            disabled={submitting}
+            disabled={resending || resendCooldown > 0}
             onClick={async () => {
-              if (!values.email) return;
+              if (!values.email || resending || resendCooldown > 0) return;
+              setResending(true);
+              setFormError('');
               try {
                 setFormMessage('Sending new confirmation email...');
                 const res = await fetch('/api/auth/resend-confirmation', {
@@ -184,17 +199,28 @@ export default function AuthForm({ mode, initialError }: { mode: Mode; initialEr
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ email: values.email }),
                 });
+                const data = await res.json().catch(() => null);
                 if (res.ok) {
                   setFormMessage('A new confirmation email has been sent. Check your inbox & spam folder.');
+                  setResendCooldown(60);
                 } else {
-                  setFormError('Unable to resend confirmation email. Please wait a moment before trying again.');
+                  if (res.status === 429) {
+                    setResendCooldown(60);
+                  }
+                  setFormError(data?.error || 'Unable to resend confirmation email. Please wait a moment before trying again.');
                 }
               } catch {
                 setFormError('Network error trying to resend confirmation.');
+              } finally {
+                setResending(false);
               }
             }}
           >
-            Resend confirmation email
+            {resending
+              ? 'Sending email…'
+              : resendCooldown > 0
+                ? `Resend available in ${resendCooldown}s`
+                : 'Resend confirmation email'}
           </button>
         </div>
       )}

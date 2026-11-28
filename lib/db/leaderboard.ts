@@ -187,13 +187,27 @@ export async function toggleUserLeaderboardVisibility(
 
   try {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase
-      .from('profiles')
-      .update({ is_hidden_from_leaderboard: isHidden })
-      .eq('id', targetUserId);
 
-    if (error) {
-      return { success: false, error: error.message };
+    // Try authorized RPC function first
+    // @ts-expect-error - RPC function defined in migration
+    const { error: rpcError } = await supabase.rpc('admin_moderate_user', {
+      target_user_id: targetUserId,
+      action: isHidden ? 'hide_leaderboard' : 'unhide_leaderboard',
+    });
+
+    if (rpcError && !rpcError.message.includes('function') && !rpcError.message.includes('not found')) {
+      return { success: false, error: rpcError.message };
+    }
+
+    if (rpcError) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ is_hidden_from_leaderboard: isHidden })
+        .eq('id', targetUserId);
+
+      if (error) {
+        return { success: false, error: error.message };
+      }
     }
 
     return { success: true };

@@ -24,6 +24,21 @@ export class AuthServiceError extends Error {
   }
 }
 
+export function isRateLimitError(error: unknown): boolean {
+  if (!error) return false;
+  if (typeof error === 'object' && error !== null) {
+    const err = error as { status?: number; code?: string; message?: string };
+    if (err.status === 429) return true;
+    if (typeof err.message === 'string' && /rate limit|over_email_send_rate_limit|too many requests|security purposes/i.test(err.message)) {
+      return true;
+    }
+    if (typeof err.code === 'string' && /rate_limit|over_email_send_rate_limit/i.test(err.code)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function getPublicOrigin(request?: Request): string {
   if (process.env.NEXT_PUBLIC_SITE_URL) {
     return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '');

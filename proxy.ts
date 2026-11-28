@@ -7,7 +7,11 @@ export async function proxy(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return NextResponse.next({ request });
 
-  let response = NextResponse.next({ request });
+  let response = NextResponse.next({
+    request: {
+      headers: request.headers,
+    },
+  });
   const supabase = createServerClient<Database>(url, key, {
     cookies: {
       getAll() {
@@ -15,7 +19,11 @@ export async function proxy(request: NextRequest) {
       },
       setAll(cookiesToSet, cacheHeaders) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        response = NextResponse.next({
+          request: {
+            headers: request.headers,
+          },
+        });
         cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
         if (cacheHeaders) {
           Object.entries(cacheHeaders).forEach(([name, value]) => response.headers.set(name, value));

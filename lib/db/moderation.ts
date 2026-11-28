@@ -201,19 +201,34 @@ export async function warnUser(
 
   try {
     const supabase = await createSupabaseServerClient();
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('warning_count')
-      .eq('id', targetUserId)
-      .maybeSingle();
 
-    const newWarnings = (profile?.warning_count || 0) + 1;
-    const { error } = await supabase
-      .from('profiles')
-      .update({ warning_count: newWarnings })
-      .eq('id', targetUserId);
+    // Try authorized RPC function first
+    // @ts-expect-error - RPC function defined in migration
+    const { error: rpcError } = await supabase.rpc('admin_moderate_user', {
+      target_user_id: targetUserId,
+      action: 'warn',
+      reason,
+    });
 
-    if (error) return { success: false, error: error.message };
+    if (rpcError && !rpcError.message.includes('function') && !rpcError.message.includes('not found')) {
+      return { success: false, error: rpcError.message };
+    }
+
+    if (rpcError) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('warning_count')
+        .eq('id', targetUserId)
+        .maybeSingle();
+
+      const newWarnings = (profile?.warning_count || 0) + 1;
+      const { error } = await supabase
+        .from('profiles')
+        .update({ warning_count: newWarnings })
+        .eq('id', targetUserId);
+
+      if (error) return { success: false, error: error.message };
+    }
 
     // Send in-app warning notification
     await createNotification(
@@ -248,15 +263,30 @@ export async function toggleUserSuspension(
 
   try {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        is_suspended: isSuspended,
-        suspension_reason: isSuspended ? (reason?.trim().slice(0, 300) || 'Policy violation') : null,
-      })
-      .eq('id', targetUserId);
 
-    if (error) return { success: false, error: error.message };
+    // Try authorized RPC function first
+    // @ts-expect-error - RPC function defined in migration
+    const { error: rpcError } = await supabase.rpc('admin_moderate_user', {
+      target_user_id: targetUserId,
+      action: isSuspended ? 'suspend' : 'unsuspend',
+      reason,
+    });
+
+    if (rpcError && !rpcError.message.includes('function') && !rpcError.message.includes('not found')) {
+      return { success: false, error: rpcError.message };
+    }
+
+    if (rpcError) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          is_suspended: isSuspended,
+          suspension_reason: isSuspended ? (reason?.trim().slice(0, 300) || 'Policy violation') : null,
+        })
+        .eq('id', targetUserId);
+
+      if (error) return { success: false, error: error.message };
+    }
 
     // Notify user
     await createNotification(

@@ -32,48 +32,6 @@
   color: #fff;
 }
 
-:global(.site-layout--landing) {
-  display: block;
-  max-width: none;
-  min-height: 0;
-}
-
-:global(.route-content--landing),
-:global(.site-layout--landing .site-content) {
-  width: 100%;
-  max-width: none;
-}
-
-:global(.route-content--landing .route-transition),
-:global(.route-content--landing) {
-  animation: none;
-}
-
-:global(html.lenis),
-:global(html.lenis body) {
-  height: auto;
-}
-
-:global(html.lenis) {
-  scroll-behavior: auto !important;
-}
-
-:global(.lenis:not(.lenis-autoToggle).lenis-stopped) {
-  overflow: clip;
-}
-
-:global(.lenis [data-lenis-prevent]),
-:global(.lenis [data-lenis-prevent-wheel]),
-:global(.lenis [data-lenis-prevent-touch]),
-:global(.lenis [data-lenis-prevent-vertical]),
-:global(.lenis [data-lenis-prevent-horizontal]) {
-  overscroll-behavior: contain;
-}
-
-:global(.lenis.lenis-smooth iframe) {
-  pointer-events: none;
-}
-
 .grain {
   position: fixed;
   z-index: 80;

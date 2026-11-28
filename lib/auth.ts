@@ -1,6 +1,6 @@
 import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase/server';
 export * from './auth-helpers';
-import { AuthServiceError, type CurrentUser } from './auth-helpers';
+import { AuthServiceError, isRateLimitError, type CurrentUser } from './auth-helpers';
 
 export async function signIn(email: string, password: string) {
   const supabase = await createSupabaseServerClient();
@@ -33,6 +33,9 @@ export async function signUp(
     },
   });
   if (error) {
+    if (isRateLimitError(error)) {
+      throw new AuthServiceError('Email rate limit exceeded. Please wait a few minutes before trying to create an account again.', 429);
+    }
     const alreadyRegistered = /already (?:been )?registered|already exists/i.test(error.message);
     throw new AuthServiceError(
       alreadyRegistered ? 'An account with this email already exists. Try signing in.' : (error.message || 'We couldn’t create your account. Check your details and try again.'),
@@ -58,6 +61,9 @@ export async function requestPasswordReset(email: string, redirectTo?: string) {
     redirectTo,
   });
   if (error) {
+    if (isRateLimitError(error)) {
+      throw new AuthServiceError('Email rate limit exceeded. Please wait a few minutes before requesting another reset email.', 429);
+    }
     throw new AuthServiceError('We couldn’t send reset instructions. Check the email and try again.', 400);
   }
 }
@@ -78,6 +84,9 @@ export async function resendEmailConfirmation(email: string, emailRedirectTo?: s
     options: emailRedirectTo ? { emailRedirectTo } : undefined,
   });
   if (error) {
+    if (isRateLimitError(error)) {
+      throw new AuthServiceError('Email rate limit exceeded. Please wait a few minutes before requesting another confirmation email.', 429);
+    }
     throw new AuthServiceError('Unable to resend confirmation email. Please check your email or wait a moment.', 400);
   }
 }
@@ -87,7 +96,14 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const supabase = await createSupabaseServerClient();
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError) {
-    if (authError.status === 401 || authError.name === 'AuthSessionMissingError') return null;
+    if (
+      authError.status === 401 ||
+      authError.status === 400 ||
+      authError.name === 'AuthSessionMissingError' ||
+      /session missing|token is expired|refresh_token_not_found|invalid claim|jwt expired|not authenticated/i.test(authError.message)
+    ) {
+      return null;
+    }
     throw new Error(`Unable to verify the signed-in user: ${authError.message}`);
   }
   if (!authData.user?.email) return null;

@@ -135,6 +135,7 @@ export default function ProfileView({
       const res = await fetch('/api/profile/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({
           fullName: updatedName,
           bio: updatedBio,
@@ -144,8 +145,11 @@ export default function ProfileView({
       });
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to update profile');
+        const data = await res.json().catch(() => null);
+        if (res.status === 401) {
+          throw new Error('You must be signed in to update your profile. Please sign in again.');
+        }
+        throw new Error(data?.error || 'Failed to update profile');
       }
 
       setProfile({ ...profile, name: updatedName, bio: updatedBio, skills: updatedSkills });
@@ -162,11 +166,15 @@ export default function ProfileView({
     const res = await fetch('/api/profile/update', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify({ githubUsername: newUsername.trim() || null }),
     });
     if (!res.ok) {
-      const data = await res.json();
-      throw new Error(data.error || 'Failed to update GitHub username');
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) {
+        throw new Error('You must be signed in to update your profile. Please sign in again.');
+      }
+      throw new Error(data?.error || 'Failed to update GitHub username');
     }
     setGithubUsername(newUsername.trim());
   }

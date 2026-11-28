@@ -110,3 +110,98 @@ left join public.profiles p on p.id = u.id
 where p.id is null and u.email is not null
 on conflict (id) do nothing
 on conflict (email) do nothing;
+
+-- 6. Defense-in-depth trigger: prevent non-organizers from altering role or moderation fields
+create or replace function public.protect_sensitive_profile_fields()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (NEW.id is distinct from OLD.id) then
+    raise exception 'Unauthorized: Profile ID cannot be altered.';
+  end if;
+  if (NEW.email is distinct from OLD.email) then
+    raise exception 'Unauthorized: Email cannot be altered directly.';
+  end if;
+
+  if (
+    NEW.role is distinct from OLD.role or
+    NEW.is_suspended is distinct from OLD.is_suspended or
+    NEW.warning_count is distinct from OLD.warning_count or
+    NEW.suspension_reason is distinct from OLD.suspension_reason or
+    NEW.is_hidden_from_leaderboard is distinct from OLD.is_hidden_from_leaderboard
+  ) then
+    if not exists (
+      select 1 from public.profiles
+      where id = auth.uid() and role = 'organizer'
+    ) then
+      raise exception 'Unauthorized: Only organizers can modify administrative or moderation fields.';
+    end if;
+  end if;
+
+  return NEW;
+end;
+$$;
+
+drop trigger if exists trg_protect_sensitive_profile_fields on public.profiles;
+create trigger trg_protect_sensitive_profile_fields
+  before update on public.profiles
+  for each row
+  execute function public.protect_sensitive_profile_fields();
+
+-- 7. Privileged RPC for organizers to perform moderation actions safely
+create or replace function public.admin_moderate_user(
+  target_user_id uuid,
+  action text,
+  reason text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller_role text;
+begin
+  select role into caller_role from public.profiles where id = auth.uid();
+  if caller_role <> 'organizer' then
+    raise exception 'Unauthorized: Only organizers can perform moderation actions.';
+  end if;
+
+  if action = 'warn' then
+    update public.profiles
+    set warning_count = coalesce(warning_count, 0) + 1,
+        updated_at = now()
+    where id = target_user_id;
+  elsif action = 'suspend' then
+    update public.profiles
+    set is_suspended = true,
+        suspension_reason = coalesce(reason, 'Policy violation'),
+        updated_at = now()
+    where id = target_user_id;
+  elsif action = 'unsuspend' then
+    update public.profiles
+    set is_suspended = false,
+        suspension_reason = null,
+        updated_at = now()
+    where id = target_user_id;
+  elsif action = 'hide_leaderboard' then
+    update public.profiles
+    set is_hidden_from_leaderboard = true,
+        updated_at = now()
+    where id = target_user_id;
+  elsif action = 'unhide_leaderboard' then
+    update public.profiles
+    set is_hidden_from_leaderboard = false,
+        updated_at = now()
+    where id = target_user_id;
+  else
+    raise exception 'Invalid moderation action: %', action;
+  end if;
+end;
+$$;
+
+grant execute on function public.admin_moderate_user(uuid, text, text) to authenticated;
+
