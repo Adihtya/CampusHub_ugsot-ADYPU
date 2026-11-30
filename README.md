@@ -1,6 +1,6 @@
 # CampusHub · UGSOT ADYPU
 
-A comprehensive campus tech club platform for events, student portfolios, developer discussions, mentorship, and career opportunities. Built with Next.js 16 (Turbopack, App Router), React 19, TypeScript, and Supabase with strict Row Level Security (RLS) using the **Bold pop** design system.
+A comprehensive campus tech club platform for events, student portfolios, developer discussions, mentorship, and career opportunities. Built with Next.js 16 (Turbopack, App Router), React 19, TypeScript, and Google Firebase (Cloud Firestore & Firebase Auth) with strict security rules using the **Bold pop** design system.
 
 ---
 
@@ -71,31 +71,32 @@ npm run build        # Production Next.js build
 
 ---
 
-## Supabase Database Migrations
+## Firebase & Firestore Setup
 
-Run these migrations in chronological order in the Supabase SQL Editor:
+CampusHub uses **Google Firebase** (Cloud Firestore and Firebase Authentication) for real-time data persistence, authentication, and security.
 
-1. `supabase/migrations/20261117000000_events_data_layer.sql` — Profiles, events catalog, base RLS.
-2. `supabase/migrations/20261117150000_event_registration.sql` — Atomic registrations and capacity management.
-3. `supabase/migrations/20261117160000_hackathon_teams_announcements.sql` — Hackathon teams and announcements.
-4. `supabase/migrations/20261117170000_part1_certificates.sql` — Event certificates and verification RPCs.
-5. `supabase/migrations/20261117180000_part2_forum.sql` — Forum posts, answers, upvotes, reports, and moderation RLS.
-6. `supabase/migrations/20261117190000_part3_projects.sql` — Projects, likes, comments, bookmarks, and collaboration requests.
-7. `supabase/migrations/20261117200000_part4_mentorship.sql` — Mentor profiles, sessions (with unique slot constraint), and code reviews.
-8. `supabase/migrations/20261117210000_part5_opportunities.sql` — Opportunities board, categories, bookmarks, and seed items.
-9. `supabase/migrations/20261117220000_part6_dashboard_and_roles.sql` — Profile extensions and database trigger preventing unauthorized role alteration.
+### Quick Setup
 
-*Note: For a fresh Supabase database, you can also run the consolidated file `supabase/full_schema.sql` which includes the base tables, followed by migrations 4 through 9.*
+1. Configure your environment variables in `.env.local` (or run out-of-the-box using the embedded defaults for `campus-hub26`):
+   ```bash
+   cp .env.example .env.local
+   ```
+2. Seed initial Firestore collections and sample data:
+   ```bash
+   npm run seed:firestore
+   ```
+3. Deploy Firestore Security Rules:
+   ```bash
+   firebase deploy --only firestore:rules
+   ```
+   *(Or copy the rules from `firestore.rules` directly into the Firebase Console Rules tab).*
+
+For comprehensive details on creating a Firebase project, setting up OAuth/Email auth, and Vercel environment deployment, see **[FIREBASE_SETUP.md](./FIREBASE_SETUP.md)**.
 
 ### Promoting an Organizer / Admin
 
-In the Supabase SQL editor:
-
-```sql
-update public.profiles
-set role = 'organizer'
-where email = 'your-email@example.com';
-```
+- **Via Web UI**: Navigating to `/admin` as an admin provides an interactive user directory to promote/demote users between `student` and `admin`.
+- **Via Firestore Console**: In the Firebase Console, go to **Firestore Database** -> `profiles` collection, locate your user document, and update `role` to `'organizer'` or `'admin'`.
 
 ---
 
@@ -108,8 +109,9 @@ All database calls are strictly isolated within `lib/db/`:
 - `lib/db/mentorship.ts`
 - `lib/db/opportunities.ts`
 - `lib/db/dashboard.ts`
+- `lib/db/noticeboard-events.ts`
 
-Only the publishable client key (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) is used; service-role keys are never included or exposed.
+Client configuration and session management are in `lib/firebase.ts` and `proxy.ts`. Client credentials use standard public Firebase web keys with backend authorization enforced via `firestore.rules`.
 
 ## Third-party notices
 
