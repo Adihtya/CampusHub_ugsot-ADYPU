@@ -28,14 +28,6 @@ export default function IntroScreen({ signedIn = false }: { signedIn?: boolean }
   const enterRef = useRef<HTMLButtonElement>(null);
   const touchStartY = useRef<number | null>(null);
   const [closing, setClosing] = useState(false);
-  const [prevPathname, setPrevPathname] = useState(pathname);
-
-  if (prevPathname !== pathname) {
-    setPrevPathname(pathname);
-    if (pathname === '/intro') {
-      setClosing(false);
-    }
-  }
 
   const close = useCallback((destination: string) => {
     if (closing) return;
@@ -49,6 +41,7 @@ export default function IntroScreen({ signedIn = false }: { signedIn?: boolean }
       document.documentElement.dataset.introSeen = 'true';
       delete document.documentElement.dataset.introFirstVisit;
       window.dispatchEvent(new Event(INTRO_EVENT));
+      setClosing(false);
       router.replace(destination);
     };
 
@@ -63,7 +56,8 @@ export default function IntroScreen({ signedIn = false }: { signedIn?: boolean }
 
   useLayoutEffect(() => {
     const app = document.getElementById('app-content');
-    const showIntro = pathname === '/intro' || (!signedIn && pathname !== '/welcome' && open);
+    const isIntroRoute = pathname === '/intro';
+    const showIntro = isIntroRoute;
     if (!showIntro) {
       app?.removeAttribute('aria-hidden');
       if (app) app.inert = false;
@@ -116,7 +110,7 @@ export default function IntroScreen({ signedIn = false }: { signedIn?: boolean }
   }, [close, open, pathname, signedIn]);
 
   const isIntroRoute = pathname === '/intro';
-  const showIntro = isIntroRoute || (!signedIn && pathname !== '/welcome' && open);
+  const showIntro = isIntroRoute;
   if (!showIntro) return null;
 
   const classNames = [
